@@ -39,7 +39,7 @@ def get_connection() -> Iterator[psycopg.Connection]:
 
 
 def init_db(embedding_dim: int = EMBEDDING_DIM) -> None:
-    """Enable pgvector and create chunks table + HNSW/GIN indexes for hybrid RAG."""
+    """Enable pgvector and create chunks table + HNSW/GIN/metadata indexes for hybrid RAG."""
     conn = psycopg.connect(get_database_url(), row_factory=dict_row)
     try:
         with conn.cursor() as cur:
@@ -56,6 +56,8 @@ def init_db(embedding_dim: int = EMBEDDING_DIM) -> None:
                     doc_id TEXT NOT NULL,
                     source_title TEXT NOT NULL,
                     chunk_index INT NOT NULL,
+                    category TEXT,
+                    document_date DATE,
                     content TEXT NOT NULL,
                     embedding vector({embedding_dim}) NOT NULL,
                     search_vector tsvector GENERATED ALWAYS AS (
@@ -67,8 +69,27 @@ def init_db(embedding_dim: int = EMBEDDING_DIM) -> None:
             )
             cur.execute(
                 """
+                ALTER TABLE document_chunks
+                ADD COLUMN IF NOT EXISTS category TEXT,
+                ADD COLUMN IF NOT EXISTS document_date DATE;
+                """
+            )
+            cur.execute(
+                """
                 CREATE INDEX IF NOT EXISTS idx_chunks_doc_id
                 ON document_chunks (doc_id);
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_chunks_category
+                ON document_chunks (category);
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_chunks_document_date
+                ON document_chunks (document_date);
                 """
             )
             cur.execute(

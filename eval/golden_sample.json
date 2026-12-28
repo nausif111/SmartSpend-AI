@@ -1,0 +1,26 @@
+{
+  "rag_cases": [
+    {
+      "query": "Pizza Hut dining receipt total",
+      "top_k": 4,
+      "category": "dining",
+      "date_from": "2026-12-01",
+      "date_to": "2026-12-31",
+      "expected_doc_ids": ["rec-pizza-hut-001"]
+    }
+  ],
+  "receipt_cases": [
+    {
+      "actual": {
+        "merchant": "Corner Market",
+        "currency": "USD",
+        "total": 19.48
+      },
+      "expected": {
+        "merchant": "Corner Market",
+        "currency": "USD",
+        "total": 19.48
+      }
+    }
+  ]
+}

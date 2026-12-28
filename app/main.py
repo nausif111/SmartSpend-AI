@@ -71,11 +71,17 @@ class IngestRequest(BaseModel):
     doc_id: str = Field(..., min_length=1)
     source_title: str = Field(..., min_length=1)
     text: str = Field(..., min_length=1)
+    category: str | None = None
+    document_date: date | None = None
 
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1)
     top_k: int = Field(default=4, ge=1, le=20)
+    category: str | None = None
+    doc_id: str | None = None
+    date_from: date | None = None
+    date_to: date | None = None
 
 
 @asynccontextmanager
@@ -332,6 +338,8 @@ def ingest_document(payload: IngestRequest, request: Request) -> dict[str, Any]:
             doc_id=payload.doc_id,
             source_title=payload.source_title,
             text=payload.text,
+            category=payload.category,
+            document_date=payload.document_date,
         )
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Ingestion failed: {exc}") from exc
@@ -346,6 +354,13 @@ def ingest_document(payload: IngestRequest, request: Request) -> dict[str, Any]:
 def ask_question(payload: AskRequest, request: Request) -> dict[str, Any]:
     engine = _get_rag_engine(request)
     try:
-        return engine.ask(question=payload.question, top_k=payload.top_k)
+        return engine.ask(
+                    question=payload.question,
+                    top_k=payload.top_k,
+                    category=payload.category,
+                    doc_id=payload.doc_id,
+                    date_from=payload.date_from,
+                    date_to=payload.date_to,
+                )
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Query failed: {exc}") from exc

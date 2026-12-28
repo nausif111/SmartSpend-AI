@@ -1,46 +1,31 @@
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Virtual environments
-.venv/
-venv/
-ENV/
-env/
-
-# Environment variables & secrets
+# Secrets & local environment
 .env
 .env.*
 !.env.example
 
-# Testing, coverage, and type-checker caches
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Testing & tooling caches
 .pytest_cache/
 .coverage
-coverage.xml
 htmlcov/
-.mypy_cache/
 .ruff_cache/
-.ty_cache/
+.mypy_cache/
 
-# Packaging / build artifacts
-build/
-dist/
-*.egg-info/
+# Local DB dumps / eval outputs (keep golden_sample.json tracked)
+*.sql.dump
+eval/*_report.json
+eval/output/
 
-# Local database / Docker bind mounts (if any)
-pgdata/
-postgres-data/
-*.db
-*.sqlite3
-
-# Logs & temp files
-*.log
-*.tmp
-
-# OS & editor files
+# Editor & OS files
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
-.vscode/
-!.vscode/settings.json
-.idea/
