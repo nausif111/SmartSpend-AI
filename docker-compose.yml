@@ -1,0 +1,20 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: smartspend-pgvector
+    environment:
+      POSTGRES_USER: smartspend
+      POSTGRES_PASSWORD: smartspend_dev_password
+      POSTGRES_DB: smartspend_llm
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartspend -d smartspend_llm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
