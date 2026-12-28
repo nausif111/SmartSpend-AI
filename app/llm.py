@@ -1,74 +1,79 @@
+from __future__ import annotations
+
+import json
 import os
-import time
-from dotenv import load_dotenv
+from typing import Any
+
 from google import genai
-from app.schemas import ParsedReceipt, ParseResponse
+from google.genai import types
+from pydantic import BaseModel, Field
 
-load_dotenv()
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
-# Current paid-tier reference rates (per 1M tokens) for cost estimation
-MODEL_NAME = "gemini-3.5-flash-lite"
-MODEL_PRICING = {
-    "gemini-3.5-flash-lite": (0.30, 2.50),
-    "gemini-3.8-flash": (0.75, 3.75),
-    "gemini-4-hydrogen": (1.50, 7.50),
-}
-DEFAULT_PRICING = (0.30, 2.50)
+
+class LineItemPayload(BaseModel):
+    description: str
+    quantity: float = 1.0
+    unit_price: float | None = None
+    total_price: float | None = None
+    category: str | None = None
+
+
+class ReceiptExtractionPayload(BaseModel):
+    merchant: str | None = None
+    purchase_date: str | None = Field(default=None, description="ISO date YYYY-MM-DD if present")
+    currency: str | None = Field(default=None, description="3-letter ISO currency code or symbol")
+    subtotal: float | None = None
+    tax_amount: float | None = None
+    total: float | None = None
+    category: str | None = None
+    line_items: list[LineItemPayload] = Field(default_factory=list)
+
+
+_TEXT_PARSE_PROMPT = """Extract structured receipt details from the following receipt text.
+Return JSON matching the schema. Use null for unknown numeric/date/string fields.
+Receipt text:
+"""
+
+_MULTIMODAL_PARSE_PROMPT = """Extract structured receipt details from the attached receipt image or PDF.
+Return JSON matching the schema. Use null for unknown numeric/date/string fields.
+"""
 
 
 class LLMClient:
-    def __init__(self, model: str = MODEL_NAME):
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY is not set in environment.")
-        self.client = genai.Client(api_key=api_key)
+    def __init__(self, model: str = MODEL_NAME, api_key: str | None = None) -> None:
         self.model = model
+        resolved_key = api_key or os.getenv("GEMINI_API_KEY")
+        self.client = genai.Client(api_key=resolved_key) if resolved_key else genai.Client()
 
-    def parse_receipt(self, raw_text: str) -> ParseResponse:
-        system_instruction = (
-            "You are a precise financial receipt parser. "
-            "Extract the transaction details strictly from the provided receipt text. "
-            "Do not guess missing dates; return null if absent."
-        )
-
-        start = time.perf_counter()
-        interaction = self.client.interactions.create(
+    def _generate_receipt(self, contents: list[Any]) -> dict[str, Any]:
+        response = self.client.models.generate_content(
             model=self.model,
-            system_instruction=system_instruction,
-            input=raw_text,
-            response_format={
-                "type": "text",
-                "mime_type": "application/json",
-                "schema": ParsedReceipt.model_json_schema(),
-            },
-            generation_config={
-                "temperature": 0.0,
-                "thinking_level": "low",
-            },
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=ReceiptExtractionPayload,
+                temperature=0.0,
+            ),
         )
-        latency_ms = round((time.perf_counter() - start) * 1000, 2)
+        raw_text = (response.text or "").strip()
+        if not raw_text:
+            raise ValueError("Empty response from Gemini while parsing receipt.")
+        return json.loads(raw_text)
 
-        # Validate strictly with Pydantic
-        parsed = ParsedReceipt.model_validate_json(interaction.output_text)
+    def parse_receipt(self, receipt_text: str) -> dict[str, Any]:
+        return self._generate_receipt([f"{_TEXT_PARSE_PROMPT}{receipt_text}"])
 
-        # Track usage (fallback to 0 if metadata shape varies)
-        usage = getattr(interaction, "usage", None)
-        prompt_tokens = getattr(usage, "total_input_tokens", 0) or 0
-        output_tokens = getattr(usage, "total_output_tokens", 0) or 0
-        thought_tokens = getattr(usage, "total_thought_tokens", 0) or 0
-        billable_output = output_tokens + thought_tokens
-        input_rate, output_rate = MODEL_PRICING.get(self.model, DEFAULT_PRICING)
-        estimated_cost = (
-            (prompt_tokens / 1_000_000) * input_rate
-            + (billable_output / 1_000_000) * output_rate
-        )
-
-        return ParseResponse(
-            data=parsed,
-            model=self.model,
-            latency_ms=latency_ms,
-            prompt_tokens=prompt_tokens,
-            output_tokens=output_tokens,
-            estimated_cost_usd=round(estimated_cost, 6),
-            total_thought_tokens = thought_tokens,
-        )
+    def parse_receipt_file(
+        self,
+        file_bytes: bytes,
+        mime_type: str,
+        hint_text: str | None = None,
+    ) -> dict[str, Any]:
+        parts: list[Any] = [
+            types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
+            _MULTIMODAL_PARSE_PROMPT,
+        ]
+        if hint_text:
+            parts.append(f"Additional context/hint: {hint_text}")
+        return self._generate_receipt(parts)
