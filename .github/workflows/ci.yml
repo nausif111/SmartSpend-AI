@@ -31,7 +31,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          pip install pytest httpx
+          pip install fastapi pydantic google-genai pytest httpx
 
       - name: Run FastAPI route tests
         env:
@@ -70,7 +70,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          pip install pytest "psycopg[binary]" pgvector
+          pip install fastapi pydantic google-genai pytest "psycopg[binary]" pgvector
 
       - name: Run pgvector hybrid RAG integration tests
         env:
