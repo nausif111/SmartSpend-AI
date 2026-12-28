@@ -3,14 +3,19 @@ from datetime import date
 from decimal import Decimal
 import hashlib
 import json
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PlainSerializer
 
 from app.db import EMBEDDING_DIM, init_db
 from app.llm import LLMClient, MODEL_NAME
 from app.rag import HybridRAGEngine
+
+Money = Annotated[
+    Decimal | None,
+    PlainSerializer(lambda v: float(v) if v is not None else None, when_used="json"),
+]
 
 MAX_RECEIPT_BYTES = 10 * 1024 * 1024  # 10 MB
 ALLOWED_MIME_TYPES = {
@@ -39,9 +44,12 @@ class ParseRequest(BaseModel):
 
 class LineItem(BaseModel):
     description: str = Field(..., min_length=1)
-    quantity: Decimal = Field(default=Decimal("1"))
-    unit_price: Decimal | None = None
-    total_price: Decimal | None = None
+    quantity: Annotated[
+        Decimal,
+        PlainSerializer(lambda v: float(v), when_used="json"),
+    ] = Field(default=Decimal("1"))
+    unit_price: Money | None = None
+    total_price: Money | None = None
     category: str | None = None
 
 
@@ -49,9 +57,9 @@ class ParsedReceipt(BaseModel):
     merchant: str | None = None
     purchase_date: date | None = None
     currency: str | None = None
-    subtotal: Decimal | None = None
-    tax_amount: Decimal | None = None
-    total: Decimal | None = None
+    subtotal: Money | None = None
+    tax_amount: Money | None = None
+    total: Money | None = None
     category: str | None = None
     line_items: list[LineItem] = Field(default_factory=list)
     receipt_fingerprint: str
